@@ -5,14 +5,19 @@ $PriorPath = $env:Path
 Push-Location $Root
 try {
     & "$PSScriptRoot\check.ps1"
-    if (-not $Iscc) {
-        $Iscc = @((Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
-            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
-            Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    # Packaging needs the license beside the compiler. PATH can contain a Chocolatey shim.
+    $Candidates = if ($Iscc) {
+        (Resolve-Path -LiteralPath $Iscc).Path
+    } else {
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+        (Get-Command ISCC.exe -All -CommandType Application -ErrorAction SilentlyContinue).Source
     }
-    if (-not $Iscc) {throw 'Install Inno Setup 6 or pass -Iscc path\to\ISCC.exe'}
-    $Iscc = (Resolve-Path -LiteralPath $Iscc).Path
+    $Iscc = $Candidates | Where-Object {
+        $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) -and
+            (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $_) 'license.txt') -PathType Leaf)
+    } | Select-Object -First 1
+    if (-not $Iscc) {throw 'Install Inno Setup 6 or pass -Iscc pointing to ISCC.exe beside license.txt'}
     $Builder = Join-Path $Root '.venv-build\Scripts\python.exe'
     if (-not (Test-Path -LiteralPath $Builder)) { Invoke-Checked $Python -m venv .venv-build }
     if ($Offline) { $env:PIP_NO_INDEX='1' }
