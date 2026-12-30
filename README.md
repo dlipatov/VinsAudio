@@ -4,6 +4,8 @@
 
 *Your voice. Nothing else.*
 
+**Windows x64** · [**Скачать установщик (EXE)**](https://github.com/dlipatov/VinsAudio/releases/download/v2026-12-01/VinsAudio-Setup-2026-12-01-x64.exe) · [**Скачать Portable (ZIP)**](https://github.com/dlipatov/VinsAudio/releases/download/v2026-12-01/VinsAudio-Portable-2026-12-01-x64.zip) · [Последний релиз](https://github.com/dlipatov/VinsAudio/releases/latest)
+
 VINS Audio выделяет твой голос по короткому образцу и передаёт его в приложение для звонков. Обработка выполняется локально на Windows x64. [VoxLock](https://github.com/arbazsiddiqui/voxlock) приглушает чужую речь, а дополнительная модель [DPDFNet Baseline](https://github.com/ceva-ip/DPDFNet) помогает убрать стук клавиатуры и другие фоновые шумы.
 
 > [!IMPORTANT]
