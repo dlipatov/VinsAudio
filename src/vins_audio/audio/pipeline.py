@@ -1,6 +1,7 @@
 import numpy as np
 import soxr
 
+from vins_audio.diagnostics.timing import Timing
 from vins_audio.models.denoising import NoiseStage
 from vins_audio.processing.interfaces import AudioBlock
 
@@ -27,6 +28,7 @@ class Isolation:
         self.model, self.sample = model, sample
         self.rate, self.out_rate = rate, out_rate
         self.noise: NoiseStage | None = None
+        self.timing: Timing | None = None
         self.reset()
 
     def reset(self) -> None:
@@ -47,13 +49,22 @@ class Isolation:
 
     def process(self, src: AudioBlock) -> AudioBlock | None:
         x = self.down.resample_chunk(np.ascontiguousarray(src))
+        if self.timing:
+            self.timing.mark("downsample")
         if not len(x):
             return None
         y = self.voice.push(x) if self.voice is not None else x
+        if self.timing:
+            self.timing.mark("isolation")
         if len(y):
             if self.noise is not None:
                 y = self.noise.process(y)
-            return self.up.resample_chunk(y)
+                if self.timing:
+                    self.timing.mark("denoise")
+            result = self.up.resample_chunk(y)
+            if self.timing:
+                self.timing.mark("upsample")
+            return result
         return None
 
     def finish(self) -> AudioBlock:

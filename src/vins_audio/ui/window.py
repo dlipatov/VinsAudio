@@ -1,4 +1,5 @@
 import datetime
+import logging
 import queue
 import time
 import tkinter as tk
@@ -9,6 +10,7 @@ import sounddevice as sd
 
 from vins_audio import RELEASE
 from vins_audio.application.controller import Controller
+from vins_audio.application.recovery import Interrupted, Recovery, RouteReady, Streaming
 from vins_audio.audio.devices import STEAM
 from vins_audio.audio.worker import devices
 from vins_audio.config.paths import DATA_DIR
@@ -35,6 +37,8 @@ def window(background, instance, Tray):
     badge = header(box)
     show_state(badge, "idle")
     bypass = tk.BooleanVar(value=False)
+    seen_audio = False
+    automatic = False
     direct = ModeSwitch(box, bypass, lambda: switch_mode(animate=True))
     direct.pack(fill="x", pady=(0, 5))
 
@@ -131,6 +135,7 @@ def window(background, instance, Tray):
     amount_text.configure(text=f"{percent}%")
     save_job = None
     selected = settings.get("profile", next(iter(names), ""))
+    mic_rates: dict[str, int] = {}
 
     def save_settings(key):
         profiles.select(
@@ -151,6 +156,12 @@ def window(background, instance, Tray):
                 sd._terminate()
                 sd._initialize()
             catalog = devices()
+            mic_rates.clear()
+            mic_rates.update(
+                (name, int(info["default_samplerate"]))
+                for name, info in catalog.mics.items()
+                if isinstance(info, dict) and info.get("default_samplerate")
+            )
             source.configure(values=list(catalog.mics))
             target.configure(values=list(catalog.routes))
             if initial or not source.get() or not target.get():
@@ -197,6 +208,7 @@ def window(background, instance, Tray):
                 text="После отсчёта говори 5 секунд. Образец для автозапуска не изменится."
             )
         controls(False)
+        prepare_filter()
         return True
 
     def save_recording():
@@ -302,9 +314,12 @@ def window(background, instance, Tray):
         )
 
     def switch_mode(animate=False):
+        nonlocal seen_audio, automatic
         sync_level()
         if process is not None:
             assert mode is not None
+            seen_audio = False
+            automatic = False
             mode.value += 1
             status.configure(text="Переключаю режим…")
             indicate("starting", "Переключаю режим")
@@ -352,11 +367,30 @@ def window(background, instance, Tray):
     closing = False
     deadline = None
     retry_at = None
-    retries = iter((3, 5, 10, 15, 20))
-    automatic = False
+    recovery = Recovery()
+    interrupted = False
+    active_key = ""
     checking = False
-    seen_audio = False
     last_tray_attempt = time.monotonic()
+
+    def prepare_filter(event=None):
+        if closing or process is not None or retry_at is not None:
+            return
+        rate = mic_rates.get(source.get())
+        if (
+            not rate
+            or not target.get()
+            or bypass.get()
+            or not selected
+            or names.get(selected) != profile.get()
+        ):
+            controller.discard()
+            return
+        try:
+            controller.prepare(rate, auto_level, strength, volume)
+        except Exception as exc:
+            # Normal startup remains available even if preparation failed.
+            logging.warning("Preparation unavailable: %s", type(exc).__name__)
 
     def indicate(state, text):
         visual = state
@@ -377,6 +411,7 @@ def window(background, instance, Tray):
             win.focus_force()
 
     def hide():
+        controller.discard()
         if not closing and tray and tray.visible:
             win.withdraw()
         elif not closing:
@@ -398,12 +433,15 @@ def window(background, instance, Tray):
             widget.configure(state="disabled" if busy else "readonly")
         for widget in (check, record_button, reload_button):
             widget.configure(state="disabled" if busy else "normal")
-        direct.set_enabled(not busy or (not checking and not recording_now and seen_audio))
+        direct.set_enabled(
+            not busy or (process is not None and not checking and not recording_now and seen_audio)
+        )
         button.configure(style="Stop.TButton" if busy else start_style())
         button.configure(text="Остановить" if busy else start_text(), state="normal")
 
     def request_stop():
         nonlocal deadline, retry_at, automatic
+        controller.discard()
         automatic = False
         retry_at = None
         if process is None:
@@ -424,9 +462,16 @@ def window(background, instance, Tray):
             status.configure(text="Останавливаю…")
             indicate("starting", "Остановка")
 
-    def failed(message):
+    def failed(message, transient=False):
         nonlocal retry_at
-        delay = next(retries, None) if automatic and not seen_audio and selected in names else None
+        delay = recovery.retry(
+            startup=automatic and not seen_audio,
+            eligible=transient
+            and (automatic or seen_audio)
+            and active_key == selected
+            and selected in names
+            and not (checking or recording_now or closing),
+        )
         if delay is not None and not closing:
             retry_at = time.monotonic() + delay
             status.configure(text=f"{message}\nПовтор через {delay} с.")
@@ -438,21 +483,25 @@ def window(background, instance, Tray):
             indicate("error", "Ошибка запуска. Нажми для подробностей.")
             show()
 
-    def launch(check_only=False, auto=False, saved=False, recording=False):
+    def launch(check_only=False, auto=False, saved=False, recording=False, retry=False):
         nonlocal process, events, stop, deadline, automatic, checking, seen_audio, retry_at
         nonlocal mode, buffer, recording_now
+        nonlocal recovery, interrupted, active_key
         if closing:
             return
         if process is not None or retry_at is not None:
             request_stop()
             return
         automatic, checking, seen_audio = auto, check_only, False
+        if not retry:
+            recovery = Recovery()
+        interrupted = False
         deadline = None
         recording_now = recording
         if saved or recording or check_only:
             bypass.set(False)
             switch_mode()
-        if auto and (not source.get() or not target.get()):
+        if auto and not retry and (not source.get() or not target.get()):
             refresh()
         if saved:
             if selected not in names:
@@ -461,9 +510,12 @@ def window(background, instance, Tray):
                 return
             profile.set(names[selected])
         key = "" if profile.get() == temporary else selected
+        active_key = key
         if not (recording or check_only or bypass.get()) and key and key not in names:
             failed("Выбери доступный образец или запиши новый.")
             return
+        if not (recording or check_only or bypass.get()) and key:
+            prepare_filter()
         try:
             child = controller.start(
                 check_only,
@@ -475,6 +527,7 @@ def window(background, instance, Tray):
                 auto_level,
                 strength,
                 volume,
+                recovery.route,
             )
             stop, events, mode, buffer = child.stop, child.events, child.mode, child.buffer
         except Exception as exc:
@@ -500,12 +553,16 @@ def window(background, instance, Tray):
 
     def poll():
         nonlocal process, events, stop, seen_audio, retry_at, last_tray_attempt, buffer
+        nonlocal interrupted
+        controller.expire()
         if instance.requested():
             show()
+            prepare_filter()
         while not actions.empty() and not closing:
             action = actions.get_nowait()
             if action == "show":
                 show()
+                prepare_filter()
             elif action == "toggle":
                 launch(saved=True)
             elif action == "exit":
@@ -518,7 +575,7 @@ def window(background, instance, Tray):
                 show()
         if not closing and retry_at is not None and now >= retry_at:
             retry_at = None
-            launch(auto=True, saved=True)
+            launch(auto=True, saved=True, retry=True)
         if process is not None:
             assert events is not None
             if deadline and now > deadline and process.is_alive():
@@ -530,14 +587,22 @@ def window(background, instance, Tray):
                 except (queue.Empty, EOFError, OSError):
                     break
                 if deadline is None:
-                    if message.startswith(("Фильтр работает", "Без фильтра")):
-                        if message.startswith("Без фильтра") != bypass.get():
+                    if isinstance(message, RouteReady):
+                        recovery.route = message.route
+                        continue
+                    if isinstance(message, Interrupted):
+                        interrupted = True
+                        message = message.message
+                    if isinstance(message, Streaming):
+                        if mode is None or message.generation != mode.value:
                             continue
+                        message = message.message
                         seen_audio = True
                         direct.set_enabled(True)
                         if bypass.get():
                             indicate("direct", "Без фильтра. Слышны все звуки")
                         else:
+                            recovery.streaming(now)
                             indicate("active", "Фильтр работает")
                     status.configure(text=message)
             if exited:
@@ -548,6 +613,7 @@ def window(background, instance, Tray):
                 process = events = stop = None
                 if not closing:
                     message = status.cget("text")
+                    retryable = interrupted and not code and not bypass.get()
                     bypass.set(False)
                     switch_mode()
                     controls(False)
@@ -562,7 +628,7 @@ def window(background, instance, Tray):
                     else:
                         if code or message.startswith(("Фильтр работает", "Без фильтра")):
                             message = f"Аудиопроцесс завершён (код {code}). Попробуй ещё раз."
-                        failed(message)
+                        failed(message, transient=retryable)
                 buffer = None
         if closing and process is None:
             win.destroy()
@@ -570,6 +636,7 @@ def window(background, instance, Tray):
             win.after(120, poll)
 
     button = ttk.Button(box, text=start_text(), command=launch, cursor="hand2")
+    button.bind("<Enter>", prepare_filter)
     button.pack(fill="x", pady=(8, 6))
     row = ttk.Frame(box)
     row.pack(fill="x")
@@ -589,9 +656,12 @@ def window(background, instance, Tray):
             failed(initial_error)
         elif background:
             launch(auto=True, saved=True)
+        else:
+            prepare_filter()
         poll()
         win.mainloop()
     finally:
+        controller.discard()
         if process is not None:
             assert stop is not None
             stop.set()

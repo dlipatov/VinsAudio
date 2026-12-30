@@ -82,6 +82,50 @@ def test_background_selects_saved_profile_without_capture(monkeypatch, tmp_path)
         win.destroy()
 
 
+def test_idle_window_prepares_model_only_then_activates_selected_profile(monkeypatch, tmp_path):
+    store = Profiles(tmp_path)
+    name = store.save("Test", np.sin(np.arange(SIZE) * 0.1).astype("f") * 0.1)
+    store.select("USB", "Steam", name)
+    catalog = SimpleNamespace(mics={"USB": {"default_samplerate": 48000.0}}, routes={"Steam": {}})
+    monkeypatch.setattr(desktop, "profiles", store)
+    monkeypatch.setattr(desktop, "devices", lambda: catalog)
+    prepare, start, discard = Mock(), Mock(), Mock()
+    monkeypatch.setattr(desktop.Controller, "prepare", prepare)
+    monkeypatch.setattr(desktop.Controller, "start", start)
+    monkeypatch.setattr(desktop.Controller, "discard", discard)
+    start.return_value.process.is_alive.return_value = False
+    win = tk.Tk()
+    win.withdraw()
+    monkeypatch.setattr(tk, "Tk", lambda: win)
+    for action in ("deiconify", "state", "lift", "focus_force"):
+        monkeypatch.setattr(win, action, Mock())
+
+    def interact():
+        prepare.assert_called_once()
+        rate, *controls = prepare.call_args.args
+        assert rate == 48000 and len(controls) == 3
+        start.assert_not_called()
+        box = win.winfo_children()[0]
+        button = next(
+            widget
+            for widget in box.winfo_children()
+            if isinstance(widget, desktop.ttk.Button)
+            and widget.cget("text") == "Запустить с моим голосом"
+        )
+        button.invoke()
+        start.assert_called_once()
+        assert start.call_args.args[:6] == (False, name, "USB", "Steam", False, False)
+        assert list(start.call_args.args[6:9]) == controls
+
+    monkeypatch.setattr(win, "mainloop", interact)
+    try:
+        desktop.window(False, SimpleNamespace(requested=lambda: False), lambda action: Mock())
+        discard.assert_called_once()
+        start.return_value.stop.set.assert_called_once()
+    finally:
+        win.destroy()
+
+
 def test_device_loss_stops_stream(monkeypatch):
     source = MagicMock()
     source.__enter__.return_value.active = False

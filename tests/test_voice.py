@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 
+from vins_audio.application.recovery import Streaming
 from vins_audio.audio import worker
 from vins_audio.audio.devices import STEAM, Devices
 from vins_audio.audio.pipeline import Downsample48
@@ -269,7 +270,7 @@ class RoutingTest(unittest.TestCase):
                 return np.full((n, 1), 0.25, dtype="f")
 
         def status(message):
-            if message.startswith(("Фильтр работает", "Без фильтра")):
+            if isinstance(message, Streaming):
                 chunk = output.current[1].chunks.get_nowait()
                 result.append(float(np.max(chunk)) / 2147483647)
                 mode.value += 1
