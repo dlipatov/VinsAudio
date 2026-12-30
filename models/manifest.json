@@ -1,0 +1,63 @@
+{
+  "chunk.onnx": {
+    "id": "chunk",
+    "name": "arbazsiddiqui/voxlock",
+    "version": "v2",
+    "purpose": "speaker extraction",
+    "revision": "2413b292bc2c337bfc19a9802aaf3e011e68e9c4",
+    "url": "https://huggingface.co/arbazsiddiqui/voxlock/resolve/2413b292bc2c337bfc19a9802aaf3e011e68e9c4/onnx/v2/chunk.onnx",
+    "size": 77788950,
+    "sha256": "11093eda6001794ffa03cd018dc343b12848fc739a2f151e26530e0a66f9659a",
+    "license": "Apache-2.0",
+    "sample_rate": 16000,
+    "providers": [
+      "DirectML",
+      "CPU"
+    ]
+  },
+  "chunk_int8.onnx": {
+    "id": "chunk_int8",
+    "name": "arbazsiddiqui/voxlock",
+    "version": "v2",
+    "purpose": "speaker extraction",
+    "revision": "2413b292bc2c337bfc19a9802aaf3e011e68e9c4",
+    "url": "https://huggingface.co/arbazsiddiqui/voxlock/resolve/2413b292bc2c337bfc19a9802aaf3e011e68e9c4/onnx/v2/chunk_int8.onnx",
+    "size": 56560589,
+    "sha256": "c50ffdc8d723fd4f91cb08889f3d0143491f95967b705f35c444a0b4afe88172",
+    "license": "Apache-2.0",
+    "sample_rate": 16000,
+    "providers": [
+      "CPU"
+    ]
+  },
+  "dpdfnet_baseline.onnx": {
+    "id": "dpdfnet_baseline",
+    "name": "Ceva-IP/DPDFNet",
+    "version": "baseline",
+    "purpose": "denoising",
+    "revision": "dd6818d00f50c836fed43a6243ebe49116de5964",
+    "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/baseline.onnx",
+    "size": 8722707,
+    "sha256": "371d26182aff0e1e0d31354e24c81f79cd57458f5a7dd003fc10a7ebf64255e0",
+    "license": "Apache-2.0",
+    "sample_rate": 16000,
+    "providers": [
+      "CPU"
+    ]
+  },
+  "enroll.onnx": {
+    "id": "enroll",
+    "name": "arbazsiddiqui/voxlock",
+    "version": "v2",
+    "purpose": "enrollment",
+    "revision": "2413b292bc2c337bfc19a9802aaf3e011e68e9c4",
+    "url": "https://huggingface.co/arbazsiddiqui/voxlock/resolve/2413b292bc2c337bfc19a9802aaf3e011e68e9c4/onnx/v2/enroll.onnx",
+    "size": 21023799,
+    "sha256": "81f305c9b7a32f13d1401f53bb4c6301826a607c9e807e60912f36ef1b9fae29",
+    "license": "Apache-2.0",
+    "sample_rate": 16000,
+    "providers": [
+      "CPU"
+    ]
+  }
+}

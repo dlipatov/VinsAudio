@@ -1,0 +1,37 @@
+name: Build Windows artifacts
+on:
+  push:
+    tags: ['v*-*-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Set up Python, validate tag and locate Inno Setup
+        run: |
+          ./scripts/setup.ps1 -Interpreter (Get-Command python).Source
+          $version = & .venv/Scripts/python.exe -c "from vins_audio import RELEASE;print(RELEASE)"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Version mismatch" }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Verify and package
+        run: ./scripts/build.ps1
+      - name: Check portable and installer in isolated folders
+        run: ./scripts/test-release.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vins-audio-windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7

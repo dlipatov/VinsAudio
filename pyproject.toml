@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vins-audio"
+dynamic = ["version"]
+description = "Local target speaker extraction and microphone noise suppression on Windows"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "licenses/*.txt"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.2.6",
+  "onnxruntime-directml==1.23.0",
+  "sounddevice==0.5.3",
+  "soxr==1.0.0",
+]
+
+[project.optional-dependencies]
+development = ["pytest", "pytest-cov", "ruff", "mypy", "pre-commit", "pip-tools", "setuptools<81", "wheel"]
+build = ["pyinstaller>=6.12", "setuptools<81", "wheel"]
+benchmark = ["pystoi", "scipy"]
+
+[project.gui-scripts]
+vins-audio = "vins_audio.bootstrap:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "vins_audio.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["lib", "build", ".local", ".venv*"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["integration: local model inference without capture or playback"]
+
+[tool.coverage.run]
+source = ["vins_audio"]
+relative_files = true

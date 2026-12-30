@@ -1,0 +1,17 @@
+VINS Audio
+Voice Isolation & Noise Suppression
+
+The original VINS Audio code and artwork are offered under Apache-2.0
+to the extent of the rights held by the contributors. The application
+code was generated using artificial intelligence.
+
+VINS Audio adapts the streaming algorithm from VoxLock 1.4.0 by Arbaz
+Siddiqui (Apache-2.0). Changes include local enrollment, handling of
+recurrent state and fixed-size DirectML processing. The VoxLock v2
+weights and Ceva-IP DPDFNet Baseline weights retain their own licenses.
+
+The Windows package uses Python-SoXR and libsoxr under LGPL-2.1-or-later.
+See THIRD_PARTY_NOTICES.md, licenses/ and sources/ in the application
+folder for terms, corresponding sources and replacement instructions.
+DirectML retains its own Microsoft terms. The Microsoft Visual C++ x64
+Redistributable is a separate system prerequisite.
