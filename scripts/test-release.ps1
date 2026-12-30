@@ -129,11 +129,13 @@ try {
     if ((Get-FileHash -LiteralPath "$Installed\VinsAudio.exe").Hash -ne (Get-FileHash -LiteralPath "$Portable\VinsAudio.exe").Hash) {
         throw 'Installed executable differs from portable release'
     }
-    foreach ($item in (Get-ChildItem -LiteralPath $Portable -File -Recurse)) {
-        if ($item.FullName -eq "$Portable\portable.flag") {continue}
-        $other = Join-Path $Installed $item.FullName.Substring($Portable.Length + 1)
-        if ((Get-FileHash -LiteralPath $item.FullName).Hash -ne (Get-FileHash -LiteralPath $other).Hash) {
-            throw "Installed file differs from portable release: $other"
+    # TEMP may use an 8.3 alias while FullName expands it to the long path.
+    foreach ($relative in (Get-ChildItem -LiteralPath $Portable -File -Recurse -Name)) {
+        if ($relative -eq 'portable.flag') {continue}
+        $source = Join-Path $Portable $relative
+        $other = Join-Path $Installed $relative
+        if ((Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $other).Hash) {
+            throw "Installed file differs from portable release: $relative"
         }
     }
     Write-Output 'Package contents, reinstall and profile import passed'
