@@ -27,12 +27,16 @@ def fit_sample(sample: np.ndarray) -> np.ndarray:
 class Stream:
     """Keep recurrent state and overlap-add tails between consecutive blocks."""
 
-    def __init__(self, model, sample):
+    def __init__(self, model, sample, *, decoder_factory=None):
         inputs = model.enroll.run(None, {"enroll": sample[None]})
         self.voice = dict(zip(("enroll_n", "k", "v"), inputs, strict=True))
-        self.decoder = model.chunk
-        self.hidden = np.zeros(model.state, np.float32)
-        self.cell = np.zeros_like(self.hidden)
+        if decoder_factory is None:
+            self.decoder = model.chunk
+            self.hidden = np.zeros(model.state, np.float32)
+            self.cell = np.zeros_like(self.hidden)
+        else:
+            self.decoder = decoder_factory(model.chunk, self.voice, model.state)
+            self.hidden, self.cell = self.decoder.state
         self.pending = np.empty(0, np.float32)
         self.accum: np.ndarray = np.zeros(WINDOW, np.float32)
         self.norm: np.ndarray = np.zeros_like(self.accum)
