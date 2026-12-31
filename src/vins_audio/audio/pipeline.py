@@ -45,7 +45,7 @@ class Isolation:
     def latency_ms(self) -> float:
         # Only delays represented by leading samples. The TSE buffers frames
         # internally and trims its own start padding, so do not crop it twice.
-        return (1.0 if self.rate == 48000 else 0.0) + (60.0 if self.noise else 0.0)
+        return (1.0 if self.rate == 48000 else 0.0) + (self.noise.latency_ms if self.noise else 0.0)
 
     def process(self, src: AudioBlock) -> AudioBlock | None:
         x = self.down.resample_chunk(np.ascontiguousarray(src))

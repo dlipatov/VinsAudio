@@ -1,8 +1,12 @@
 """Streaming DPDFNet Baseline at the native VoxLock output rate (16 kHz)."""
 
 import hashlib
+import math
 
 import numpy as np
+
+from vins_audio.models.stream import HOP as VOICE_HOP
+from vins_audio.models.stream import RATE
 
 MODEL = "dpdfnet_baseline.onnx"
 SHA256 = "371d26182aff0e1e0d31354e24c81f79cd57458f5a7dd003fc10a7ebf64255e0"
@@ -10,15 +14,24 @@ HOP = 160
 # This particular ONNX graph returns spectra four hops behind its input.
 # One hop for overlap-add, one for variable input block boundaries.
 DELAY = 6 * HOP
+# After VoxLock all boundaries are on a 128-sample grid. The largest
+# unprocessed remainder modulo 160 is 128, so both paths can start 32
+# samples earlier. Keep the full reserve for unrestricted input lengths.
+ALIGNMENT = math.gcd(VOICE_HOP, HOP)
+VOICE_DELAY = DELAY - ALIGNMENT
 WINDOW = np.sin(np.pi / 2 * np.sin(np.pi * (np.arange(320) + 0.5) / 320) ** 2).astype("f")
 
 
 class Baseline:
-    def __init__(self, path):
+    delay = DELAY
+
+    def __init__(self, path, *, after_voxlock=False):
         # Keep inference runtime initialization out of the GUI.
         import onnxruntime as ort
 
         ort.disable_telemetry_events()
+        if after_voxlock:
+            self.delay = VOICE_DELAY
 
         model = path.read_bytes()
         if hashlib.sha256(model).hexdigest() != SHA256:
@@ -40,8 +53,8 @@ class Baseline:
         self.state = self.initial.copy()
         self.analysis = np.zeros(HOP, "f")
         self.tail = np.zeros(HOP, "f")
-        self.pending = np.zeros(HOP, "f")
-        self.dry = np.zeros(DELAY, "f")
+        self.pending = np.zeros(self.delay - 5 * HOP, "f")
+        self.dry = np.zeros(self.delay, "f")
         self.mix = None
 
     def frame(self, x):
@@ -58,6 +71,8 @@ class Baseline:
         n = len(x)
         if not n:
             return x
+        if self.delay == VOICE_DELAY and n % ALIGNMENT:
+            raise ValueError("Unaligned VoxLock output")
         data = np.concatenate((self.analysis, x))
         count = (len(data) - HOP) // HOP
         blocks = [self.pending]
@@ -82,7 +97,9 @@ class Baseline:
 
 
 class NoiseStage:
-    """Optional post-filter. A failure only removes the second filter."""
+    """Optional post-filter for VoxLock output. A failure removes only this stage."""
+
+    latency_ms = VOICE_DELAY * 1000 / RATE
 
     def __init__(self, root, strength):
         self.path = root / MODEL
@@ -96,7 +113,7 @@ class NoiseStage:
             return None
         try:
             if self.model is None:
-                self.model = Baseline(self.path)
+                self.model = Baseline(self.path, after_voxlock=True)
             else:
                 self.model.reset()
             return self
